@@ -50,6 +50,8 @@ NAV_ITEMS: List[NavItem] = [
     NavItem("diff", "JSON Diff", "columns", GROUP_TOOLS, "Ctrl+Shift+D"),
     NavItem("jsonpath", "JSONPath Query", "branch", GROUP_TOOLS),
     NavItem("converter", "Data Converter", "convert", GROUP_TOOLS),
+    NavItem("json_xml", "JSON → XML", "code", GROUP_TOOLS),
+    NavItem("xml_json", "XML → JSON", "braces", GROUP_TOOLS),
     NavItem("schema", "JSON Schema", "shield-check", GROUP_TOOLS),
     NavItem("generator", "Data Generator", "sparkles", GROUP_DATA),
     NavItem("tools", "Utilities", "wrench", GROUP_DATA),

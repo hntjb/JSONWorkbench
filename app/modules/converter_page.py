@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+
 from app.utils.pagejob import run_latest
 from app.widgets.tabwidget import ASYNC_VALIDATE_CHARS
 
@@ -31,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.jsonfilemanager import write_text_file
+from app.core.jsonfilemanager import read_text_file, write_text_file
 from app.core.jsonparser import parse_json
 from app.editor.jsoneditor import JsonEditor
 from app.engines import converters as cv
@@ -126,6 +128,7 @@ CONVERSIONS: List[ConversionSpec] = [
 ]
 
 _BY_ID = {spec.conv_id: spec for spec in CONVERSIONS}
+_XML_REVERSE = {"json_xml": "xml_json", "xml_json": "json_xml"}
 
 
 class ConverterPage(PageShell):
@@ -142,6 +145,7 @@ class ConverterPage(PageShell):
         self._forms: Dict[str, Dict[str, Any]] = {}
         self._form_stack = QStackedWidget()
         self._last_result: Optional[cv.ConvertResult] = None
+        self._active_conversion = None
 
         self.input_editor = JsonEditor(read_only=False)
         self.output_editor = JsonEditor(read_only=True)
@@ -161,6 +165,19 @@ class ConverterPage(PageShell):
         self.load_button.setIcon(icon("upload", size=15, kind="muted"))
         self.load_button.clicked.connect(self.load_from_workspace)
 
+        self.open_button = QPushButton(tr("Open input…"))
+        self.open_button.setIcon(icon("folder-open", size=15, kind="muted"))
+        self.open_button.clicked.connect(self.open_input)
+
+        self.reverse_button = QPushButton(tr("Reverse conversion"))
+        self.reverse_button.setIcon(icon("refresh", size=15, kind="muted"))
+        self.reverse_button.setEnabled(False)
+        self.reverse_button.clicked.connect(self.reverse_conversion)
+
+        self.conversion_note = QLabel()
+        self.conversion_note.setObjectName("HintLabel")
+        self.conversion_note.setWordWrap(True)
+
         self.copy_button = QPushButton(tr("Copy output"))
         self.copy_button.setIcon(icon("copy", size=15, kind="muted"))
         self.copy_button.clicked.connect(self.copy_output)
@@ -178,7 +195,6 @@ class ConverterPage(PageShell):
         top.addWidget(QLabel(tr("Conversion:")))
         top.addWidget(self.conversion_combo, 1)
         top.addWidget(self.run_button)
-        top.addWidget(self.load_button)
         top.addWidget(self.copy_button)
         top.addWidget(self.save_button)
         top.addWidget(self.send_button)
@@ -188,14 +204,21 @@ class ConverterPage(PageShell):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(6)
         left_layout.addWidget(self._build_options_host(), 0)
-        left_layout.addWidget(QLabel(tr("Input")), 0)
+        input_bar = QHBoxLayout()
+        input_bar.addWidget(QLabel(tr("Input")), 1)
+        input_bar.addWidget(self.open_button)
+        input_bar.addWidget(self.load_button)
+        left_layout.addLayout(input_bar)
         left_layout.addWidget(self.input_editor, 1)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(6)
-        right_layout.addWidget(QLabel(tr("Output")), 0)
+        output_bar = QHBoxLayout()
+        output_bar.addWidget(QLabel(tr("Output")), 1)
+        output_bar.addWidget(self.reverse_button)
+        right_layout.addLayout(output_bar)
         right_layout.addWidget(self.output_editor, 1)
         self.warnings_label = QLabel("")
         self.warnings_label.setObjectName("BadgeWarning")
@@ -211,8 +234,10 @@ class ConverterPage(PageShell):
         splitter.setChildrenCollapsible(False)
 
         self.add_layout(top)
+        self.add(self.conversion_note)
         self.add(splitter, 1)
 
+        self.input_editor.textChanged.connect(self._invalidate_output)
         self._on_conversion_changed(0)
         register_retranslate(self)
 
@@ -285,9 +310,73 @@ class ConverterPage(PageShell):
         conv_id = self.conversion_combo.currentData()
         spec = _BY_ID[conv_id]
         self._form_stack.setCurrentIndex(index)
+        if conv_id != self._active_conversion:
+            self._invalidate_output()
+            self._active_conversion = conv_id
+        self.reverse_button.setVisible(conv_id in _XML_REVERSE)
         self.input_editor.setPlaceholderText(
-            tr("Paste JSON here, or load the current document from the editor.")
+            tr("Paste XML here, or open an XML file.") if conv_id == "xml_json"
+            else tr("Paste JSON here, or load the current document from the editor.")
             if spec.input_kind == "json" else tr("Paste text here."))
+        note = ""
+        if conv_id == "json_xml":
+            note = tr("Choose the XML root element. Keys starting with @ become attributes; #text becomes element text. Array and null metadata may be added to preserve JSON types.")
+        elif conv_id == "xml_json":
+            note = tr("XML attributes become @name keys and repeated sibling elements become arrays. Disable type inference to keep text values as strings. DTDs and external entities are not accepted.")
+        self.conversion_note.setText(note)
+        self.conversion_note.setVisible(bool(note))
+
+    def select_conversion(self, conv_id: str) -> bool:
+        index = self.conversion_combo.findData(conv_id)
+        if index < 0:
+            return False
+        self.conversion_combo.setCurrentIndex(index)
+        return True
+
+    def _invalidate_output(self) -> None:
+        self._last_result = None
+        self.output_editor.set_text("")
+        self.warnings_label.clear()
+        self.reverse_button.setEnabled(False)
+
+    def open_input(self) -> None:
+        spec = self.current_spec()
+        file_filter = ("XML (*.xml);;All files (*)" if spec.conv_id == "xml_json"
+                       else "JSON (*.json);;All files (*)" if spec.input_kind == "json"
+                       else "All files (*)")
+        path, _selected = QFileDialog.getOpenFileName(
+            self, tr("Open input file"), settings.last_dir, file_filter)
+        if path:
+            self.load_input_path(path)
+
+    def load_input_path(self, path: str) -> bool:
+        result = read_text_file(path)
+        if not result.ok:
+            dialogs.warn(self, tr("Cannot open file"), result.error)
+            return False
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix == ".xml":
+            self.select_conversion("xml_json")
+        elif suffix == ".json" and self.current_spec().conv_id == "xml_json":
+            self.select_conversion("json_xml")
+        self.input_editor.set_text(result.text)
+        settings.last_dir = os.path.dirname(result.path)
+        self.status_message.emit(tr("Loaded {name}.").format(name=os.path.basename(path)), 4000)
+        return True
+
+    def reverse_conversion(self) -> None:
+        current = self.current_spec().conv_id
+        target = _XML_REVERSE.get(current)
+        text = self.output_editor.text()
+        if (target is None or not text or self._last_result is None
+                or not self._last_result.ok):
+            return
+        options = self._option_values(current)
+        self.select_conversion(target)
+        for name in ("attr_prefix", "text_key"):
+            self._forms[target][name].setText(options[name])
+        self.input_editor.set_text(text)
+        self.run_conversion()
 
     # ------------------------------------------------------------------ 执行
     def current_spec(self) -> ConversionSpec:
@@ -333,6 +422,7 @@ class ConverterPage(PageShell):
 
             output = dumps(result.meta["value"])
         self.output_editor.set_text(output)
+        self.reverse_button.setEnabled(bool(output) and spec.conv_id in _XML_REVERSE)
         self._show_warnings(result)
         meta_note = self._meta_note(result)
         self.status_message.emit(
@@ -351,6 +441,9 @@ class ConverterPage(PageShell):
                 if not parsed.ok:
                     return cv.ConvertResult(
                         ok=False, error=f"invalid_json: {parsed.error.code if parsed.error else ''}")
+                if parsed.stats.duplicate_key_count:
+                    return cv.ConvertResult(
+                        ok=False, error="duplicate_key: Resolve duplicate keys before converting.")
                 value = parsed.value
             else:
                 value = raw
@@ -500,6 +593,8 @@ class ConverterPage(PageShell):
             self.conversion_combo.setItemText(index, tr(spec.label))
         self.run_button.setText(tr("Convert"))
         self.load_button.setText(tr("Load from editor"))
+        self.open_button.setText(tr("Open input…"))
+        self.reverse_button.setText(tr("Reverse conversion"))
         self.copy_button.setText(tr("Copy output"))
         self.save_button.setText(tr("Save output…"))
         self.send_button.setText(tr("Send to editor"))

@@ -223,6 +223,8 @@ class MainWindow(QMainWindow):
             "compressor": self._show_compressor,
             "tree": self._show_tree,
             "converter": lambda: self.stack.setCurrentWidget(self.converter_page),
+            "json_xml": lambda: self._show_conversion("json_xml"),
+            "xml_json": lambda: self._show_conversion("xml_json"),
             "stats": lambda: self._show_stats(),
             "generator": lambda: self.stack.setCurrentWidget(self.generator_page),
             "tools": lambda: self.stack.setCurrentWidget(self.tools_page),
@@ -519,6 +521,11 @@ class MainWindow(QMainWindow):
     def _show_formatter(self) -> None:
         self.stack.setCurrentWidget(self.workspace)
         self.workspace.format_button.setFocus()
+
+    def _show_conversion(self, conv_id: str) -> None:
+        self.converter_page.select_conversion(conv_id)
+        self.stack.setCurrentWidget(self.converter_page)
+        self.converter_page.input_editor.setFocus()
 
     def _show_validator(self) -> None:
         self.stack.setCurrentWidget(self.workspace)

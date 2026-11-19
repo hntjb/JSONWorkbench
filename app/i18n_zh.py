@@ -23,6 +23,9 @@ EXTRA_LABEL_KEYS = (
     "JSON Diff",
     "JSONPath Query",
     "Data Converter",
+    "JSON → XML",
+    "XML → JSON",
+    "Root as array",
     "JSON Schema",
     "Data Generator",
     "Utilities",
@@ -202,6 +205,17 @@ EXTRA_LABEL_KEYS = (
 )
 
 ZH_UI = {
+    "JSON → XML": "JSON 转 XML",
+    "XML → JSON": "XML 转 JSON",
+    "Root as array": "根元素子节点组成数组",
+    "Open input…": "打开输入文件…",
+    "Open input file": "打开输入文件",
+    "Reverse conversion": "反向转换",
+    "Paste XML here, or open an XML file.": "在这里粘贴 XML，或打开 XML 文件。",
+    "Choose the XML root element. Keys starting with @ become attributes; #text becomes element text. Array and null metadata may be added to preserve JSON types.":
+        "可设置 XML 根元素。以 @ 开头的键转换为属性，#text 转换为元素文本；为保留 JSON 类型，输出可能包含数组和空值的类型标记。",
+    "XML attributes become @name keys and repeated sibling elements become arrays. Disable type inference to keep text values as strings. DTDs and external entities are not accepted.":
+        "XML 属性转换为 @名称，同名兄弟元素转换为数组。关闭类型推断可保留字符串值；不接受 DTD 和外部实体。",
     "Expand": "展开",
     "Collapse": "折叠",
     "Document changed; the formatting result was discarded.": "文档已更改，已丢弃过期的格式化结果。",
@@ -816,6 +830,7 @@ ZH_UI = {
 
 #: 转换/导出引擎的警告码中文说明（detail 会附在后面）
 ZH_WARNINGS = {
+    "duplicate_key": "JSON 包含重复键，请先处理后再转换",
     "csv_bad_array_handling": "数组处理方式无效，已回退为 expand",
     "csv_bad_line_ending": "换行符不统一，已按主导换行符处理",
     "csv_blank_rows": "跳过了空白行",

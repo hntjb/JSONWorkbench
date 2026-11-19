@@ -61,6 +61,22 @@ The interface supports **English and Simplified Chinese**, **light and dark them
 
 ## Getting started
 
+### Convert between JSON and XML
+
+Choose **JSON → XML** or **XML → JSON** directly in the sidebar. Paste input,
+use **Open input** to read a local file, or load the current editor document,
+then click **Convert**. Copy the result, save it as `.xml` / `.json`, or send it to the editor.
+After a successful conversion, **Reverse conversion** uses the output as the next input.
+Switching directions keeps the input and clears the previous output to prevent saving it with the wrong extension.
+
+- JSON → XML: configure the root element, array item name, attribute prefix, text key, pretty printing, and XML declaration.
+- XML → JSON: repeated sibling elements become arrays, attributes use the `@` prefix by default,
+  and element text uses `#text`. Turn off type inference to keep textual values as strings.
+- The XML root acts as a container rather than adding another named property around the JSON result.
+  Exported XML may include metadata to preserve arrays, empty objects, and nulls.
+  Namespaces and mixed content can incur conversion losses; review the warnings.
+- Processing stays local. DTDs and external entities are rejected, and JSON with duplicate keys cannot be converted.
+
 ### Windows portable package
 
 1. Extract the entire portable ZIP archive.

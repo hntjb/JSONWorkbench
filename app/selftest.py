@@ -130,6 +130,35 @@ def _checks() -> List[Tuple[str, Callable[[object], object]]]:
         assert page.dup_tree.topLevelItemCount() == 1
         return "1 duplicate"
 
+    def json_xml_page(window):
+        window._on_nav("json_xml")
+        page = window.converter_page
+        source = '{"name":"示例","items":[1,null],"ratio":1.230}'
+        page.input_editor.set_text(source)
+        page.run_conversion()
+        assert page._last_result.ok, page._last_result.error
+        assert "<name>示例</name>" in page.output_editor.text()
+        assert page.reverse_button.isEnabled()
+        page.reverse_conversion()
+        assert page.current_spec().conv_id == "xml_json"
+        assert page._last_result.ok, page._last_result.error
+        assert json_equal(parse_json(source).value, parse_json(page.output_editor.text()).value)
+        window._on_nav("formatter")
+        return "XML export + reverse round-trip"
+
+    def xml_json_page(window):
+        window._on_nav("xml_json")
+        page = window.converter_page
+        page.input_editor.set_text('<root><user id="1">张三</user><user id="2">Alice</user></root>')
+        page.run_conversion()
+        assert page._last_result.ok, page._last_result.error
+        value = parse_json(page.output_editor.text()).value
+        assert len(value["user"]) == 2
+        assert value["user"][0]["@id"] == 1
+        assert value["user"][0]["#text"] == "张三"
+        window._on_nav("formatter")
+        return "attributes + repeated elements"
+
     def stats_page(window):
         page = window.stats_page
         page.set_document(SAMPLE_TEXT, "selftest")
@@ -253,6 +282,8 @@ def _checks() -> List[Tuple[str, Callable[[object], object]]]:
         ("ui: language toggle", language_toggle),
         ("ui: sidebar navigation", sidebar_navigation),
         ("ui: converter page", converter_page),
+        ("ui: JSON to XML", json_xml_page),
+        ("ui: XML to JSON", xml_json_page),
         ("ui: tools page", tools_page),
         ("ui: stats page", stats_page),
         ("ui: generator page", generator_page),
